@@ -1,0 +1,2 @@
+# The official MCP Python SDK. Pinned below v2 so the simple FastMCP style used in this demo keeps working.
+mcp>=1.12,<2

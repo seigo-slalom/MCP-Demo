@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+# Demo data written by the server (personal to whoever runs it)
+tasks.json
+# Your Azure settings and API key - never commit this
+.azure-demo.env
+# OS / editor
+.DS_Store
+Thumbs.db

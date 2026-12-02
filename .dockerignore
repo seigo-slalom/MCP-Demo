@@ -1,0 +1,12 @@
+.git
+.github
+.vscode
+.devcontainer
+.venv
+venv
+__pycache__
+*.pyc
+tasks.json
+**/tasks.json
+.azure-demo.env
+docs
