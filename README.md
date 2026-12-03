@@ -1,7 +1,8 @@
 # Build Your Own MCP Server (no coding background needed)
 
-Create a small AI "toolbox" in **VS Code** with help from **GitHub Copilot**, host it on
-**Azure** with one script, and plug it into a **Microsoft Copilot Studio** agent that uses it from chat.
+Create a small AI "toolbox" in **VS Code** with help from **GitHub Copilot**, run it on your own
+computer, and plug it into a **Microsoft Copilot Studio** agent that uses it from chat.
+No cloud hosting or Azure account needed.
 
 > **What is MCP?** The *Model Context Protocol* is a standard plug that lets AI agents use tools.
 > An **MCP server** is a small program that offers those tools. In this demo the tools are
@@ -10,9 +11,9 @@ Create a small AI "toolbox" in **VS Code** with help from **GitHub Copilot**, ho
 ```mermaid
 flowchart LR
     A[You chat with a<br/>Copilot Studio agent] --> B[Copilot Studio]
-    B -- "HTTPS + API key" --> C[Your MCP server<br/>Azure Container Apps]
-    C --> D[(tasks.json)]
-    E[VS Code +<br/>GitHub Copilot] -- "deploy script" --> C
+    B -- HTTPS --> C[VS Code port forwarding<br/>secure tunnel]
+    C --> D[Your MCP server<br/>running on your computer]
+    D --> E[(tasks.json)]
 ```
 
 ---
@@ -23,11 +24,8 @@ flowchart LR
 |---|---|
 | `starter/server.py` | Empty starting point. GitHub Copilot builds your server here. |
 | `solution/server.py` | The finished, working server - use it if you get stuck. |
-| `run.py` | Starts any server file, locally or in Azure. You never need to edit it. |
-| `scripts/deploy-azure.sh` / `.ps1` | One command that puts your server on Azure and prints the URL + API key. |
-| `scripts/show-logs.sh` | Live log from Azure, so you can watch the agent call your tools. |
-| `scripts/cleanup-azure.sh` / `.ps1` | Deletes everything in Azure when you're done. |
-| `Dockerfile` | The packaging recipe Azure uses. You never need to edit it. |
+| `run.py` | Starts any server file. You never need to edit it. |
+| `requirements.txt` | The one Python package this needs (`mcp`). |
 | `.github/copilot-instructions.md` | House rules that steer GitHub Copilot to write code that works here. |
 | `.vscode/mcp.json` | Lets VS Code itself test your server. |
 | `.devcontainer/` | One-click cloud workspace with GitHub Codespaces (nothing to install). |
@@ -37,18 +35,14 @@ flowchart LR
 
 ---
 
-## Before you start (one-time, about 20 minutes)
+## Before you start (one-time, about 15 minutes)
 
 1. **VS Code** - <https://code.visualstudio.com>
-2. **A GitHub account** with **GitHub Copilot** (Copilot Free works).
+2. **A GitHub account** with **GitHub Copilot** (Copilot Free works). You also use it to sign in for the tunnel.
 3. **Python 3.10+** - <https://www.python.org/downloads/> (Windows: tick **Add python.exe to PATH**).
-4. **Azure CLI** - Windows: `winget install -e --id Microsoft.AzureCLI` · Mac: `brew install azure-cli`
-   · or see <https://learn.microsoft.com/cli/azure/install-azure-cli>.
-5. **An Azure subscription** - a free trial works: <https://azure.microsoft.com/free>.
-6. **Microsoft Copilot Studio** access with permission to create an agent: <https://copilotstudio.microsoft.com>.
+4. **Microsoft Copilot Studio** access with permission to create an agent: <https://copilotstudio.microsoft.com>.
 
-> Don't want to install anything? Use **GitHub Codespaces** (Step 1, Option B) - Python and the
-> Azure CLI come pre-installed. You still need items 2, 5 and 6.
+> Don't want to install Python? Use **GitHub Codespaces** (Step 1, Option B).
 
 ---
 
@@ -80,64 +74,46 @@ Stuck? Use `solution/server.py` everywhere this guide says `starter/server.py`.
 
 ---
 
-## Step 3 - Test it on your computer
+## Step 3 - Run it
 
 ```bash
 python run.py starter/server.py
 ```
-(Mac: `python3`.) Look for `Uvicorn running on http://0.0.0.0:8000`.
-
-Optional: open `.vscode/mcp.json`, click **Start** above `my-task-helper-local`, and Copilot Chat
-(Agent mode) can now use your tools too - try "add buy milk to my task list".
-
-Press `Ctrl+C` to stop it when you're happy.
-
----
-
-## Step 4 - Sign in to Azure
-
-```bash
-az login
-```
-Codespaces: `az login --use-device-code`. If you have more than one subscription (for example a
-work one), pick the trial:
-```bash
-az account list -o table
-az account set --subscription "<your trial subscription name>"
-```
-
----
-
-## Step 5 - Deploy to Azure (one command)
-
-Mac / Linux / Codespaces:
-```bash
-bash scripts/deploy-azure.sh starter/server.py
-```
-Windows PowerShell:
-```powershell
-.\scripts\deploy-azure.ps1 -ServerFile starter/server.py
-```
-
-The first run takes about 5-8 minutes. It creates a resource group (`rg-mcp-demo`), a container
-registry and an **Azure Container Apps** app, then prints:
-
+(Mac: `python3`.) Look for:
 ```text
-================ Paste these into Copilot Studio ================
-Server URL : https://mcp-task-helper.<random>.eastus.azurecontainerapps.io/mcp
-Auth type  : API key  |  Header  |  Header name: x-api-key
-API key    : <a long random key>
-=================================================================
+Uvicorn running on http://0.0.0.0:8000
 ```
+**Leave this terminal running** for the rest of the demo. Your server is at
+`http://localhost:8000/mcp`, but only your computer can reach it - Step 4 fixes that.
 
-Keep these handy. They're also saved in `.azure-demo.env` (this file is never committed to Git).
-Run the same command again any time you change your server - the URL and key stay the same.
-
-> Prefer to let Copilot do it? Paste the **Deploy prompt** from `docs/COPILOT-PROMPTS.md`.
+Optional check: open `.vscode/mcp.json`, click **Start** above `my-task-helper`, then ask Copilot Chat
+(Agent mode) to "add buy milk to my task list".
 
 ---
 
-## Step 6 - Connect it to a Copilot Studio agent
+## Step 4 - Open a secure tunnel
+
+Copilot Studio runs in the cloud, so it needs a web address for your server. VS Code has this built in
+(it uses Microsoft dev tunnels):
+
+1. Click the **Ports** tab next to **Terminal** (or `Ctrl+Shift+P` -> **Ports: Focus on Ports View**).
+2. Click **Forward a Port** and type `8000`. Sign in with GitHub if asked.
+3. Right-click the new row -> **Port Visibility** -> **Public**.
+4. Right-click again -> **Copy Local Address**.
+5. Paste it somewhere and **add `/mcp` to the end**, for example:
+   ```text
+   https://a1b2c3d4-8000.usw2.devtunnels.ms/mcp
+   ```
+
+**Using Codespaces?** Port 8000 appears in **Ports** automatically. Set it to **Public**, copy the
+address (`https://<name>-8000.app.github.dev`) and add `/mcp`.
+
+> **Public means anyone with the link can use your tools while it's running.** Use it for demos only,
+> and stop it when you're done (or add the optional API key below).
+
+---
+
+## Step 5 - Connect it to a Copilot Studio agent
 
 1. Go to <https://copilotstudio.microsoft.com> and create (or open) an agent, e.g. **Task Buddy**.
 2. In the agent's **Settings**, make sure **Generative orchestration** is **On**.
@@ -145,16 +121,14 @@ Run the same command again any time you change your server - the URL and key sta
 4. Fill in:
    - **Server name:** `My Task Helper`
    - **Server description:** `Adds and lists items on my to-do list.`
-   - **Server URL:** the Server URL from Step 5 (ends in `/mcp`)
-   - **Authentication:** **API key** -> Type **Header** -> Header name `x-api-key`
-5. **Create** -> **Create a new connection** -> paste the **API key** -> **Create** -> **Add to agent**.
+   - **Server URL:** your tunnel address ending in `/mcp`
+   - **Authentication:** `None`
+5. **Create** -> **Create a new connection** -> **Create** -> **Add to agent**.
 6. Open the tool - `add_task` and `list_tasks` should be listed.
 
 ---
 
-## Step 7 - Talk to your agent
-
-Optional: in a terminal run `bash scripts/show-logs.sh` to watch the server live.
+## Step 6 - Talk to your agent
 
 In Copilot Studio's **Test** pane:
 ```text
@@ -163,49 +137,53 @@ Add "book team lunch for Friday" to my list
 ```text
 What's on my to-do list?
 ```
-The log shows `[tool called] add_task -> book team lunch for Friday` - the agent used your server in Azure.
+Watch the VS Code terminal: `[tool called] add_task -> book team lunch for Friday`.
+Open `tasks.json` - the agent wrote it through your server.
 
 ---
 
-## Step 8 - Make it yours
+## Step 7 - Make it yours
 
-Use the **Extend prompt** in [`docs/COPILOT-PROMPTS.md`](docs/COPILOT-PROMPTS.md), test locally (Step 3),
-redeploy (Step 5), then refresh the tool in Copilot Studio.
+Use the **Extend prompt** in [`docs/COPILOT-PROMPTS.md`](docs/COPILOT-PROMPTS.md). Then press `Ctrl+C`
+in the server terminal, run Step 3 again, and refresh the tool in Copilot Studio.
 
 ---
 
-## When you're finished - clean up
+## When you're finished
+
+- **Ports** -> right-click -> **Stop Forwarding Port**.
+- Click the server terminal and press `Ctrl+C`.
+- Codespaces: stop it at <https://github.com/codespaces> so it doesn't use your free hours.
+
+## Optional: lock the tunnel with an API key
+
+Start the server with a password of your choice:
 
 ```bash
-bash scripts/cleanup-azure.sh        # Windows: .\scripts\cleanup-azure.ps1
+# Mac / Linux / Codespaces
+MCP_API_KEY="pick-a-long-secret" python run.py starter/server.py
 ```
-This deletes the `rg-mcp-demo` resource group and everything in it, so nothing keeps using your credit.
+```powershell
+# Windows PowerShell
+$env:MCP_API_KEY="pick-a-long-secret"; python run.py starter/server.py
+```
+In Copilot Studio choose **Authentication: API key** -> **Header** -> header name `x-api-key`, and enter
+the same secret when you create the connection.
 
 ## Good to know
 
-- **Cost:** Container Apps, a Basic container registry and a log workspace cost a small amount per day,
-  normally well inside free-trial credit. The script keeps **one** copy running so the agent never
-  waits for a cold start. Clean up when you're done.
-- **Security:** the API key keeps strangers out. Don't share it or commit it. For real use, consider
-  OAuth (Copilot Studio supports it) and keep secrets in Azure Key Vault.
-- **Data:** tasks are stored in a file inside the container and disappear on restart or redeploy.
-  Fine for a demo; real tools would use a database.
-- **Company rules apply:** some organizations restrict MCP connectors through Power Platform data
-  policies. If Copilot Studio blocks the tool, ask your admin.
+- **The server only works while your computer is on, VS Code is open and the server is running.**
+- **The tunnel address can change** when you stop forwarding or restart VS Code. Re-add the tool in
+  Copilot Studio with the new address.
+- **Company rules apply.** Some organizations block dev tunnels or MCP connectors. If so, try
+  Codespaces or ask IT.
 - Copilot Studio supports the **Streamable HTTP** transport only (not SSE) - `run.py` uses it.
-
-### No Azure? Use a VS Code tunnel instead
-
-1. `python run.py starter/server.py`
-2. **Ports** tab -> **Forward a Port** -> `8000` -> right-click -> **Port Visibility** -> **Public**.
-3. Right-click -> **Copy Local Address**, add `/mcp`, and use **Authentication: None** in Copilot Studio.
-4. The URL works only while VS Code is open and may change each time. Anyone with the link can use it, so stop it afterwards.
 
 Having trouble? See [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md).
 
 ## Learn more
 
 - Copilot Studio + MCP: <https://learn.microsoft.com/microsoft-copilot-studio/agent-extend-action-mcp>
-- `az containerapp up`: <https://learn.microsoft.com/azure/container-apps/containerapp-up>
+- VS Code port forwarding: <https://code.visualstudio.com/docs/debugtest/port-forwarding>
 - MCP Python SDK: <https://github.com/modelcontextprotocol/python-sdk>
 - Model Context Protocol: <https://modelcontextprotocol.io>
